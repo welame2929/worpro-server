@@ -1,0 +1,57 @@
+# JIKAGAMI（実用タイピング練習ツール）
+
+このリポジトリは、うぇるあめの個人プロジェクト `jikagami` のコードである。
+活動全体の共通コンテキスト（プロフィール、プロジェクト一覧、決定事項）は、非公開リポジトリ welame2929/welame-hub にある。
+読める環境なら、作業前に welame-hub の `AGENTS.md` と `projects/jikagami.md` を読む。
+
+## このリポジトリについて
+
+### 構成
+- Node.js 製。依存は `ws`（WebSocket）だけで、ビルド工程はない。
+- `server.js`：HTTP サーバーと WebSocket サーバーを兼ねる。
+  - 静的ファイルの配信：`/` は `public/index.html`、サブページは `SUB_PAGES`（`rules`・`updates`・`qa`）に列挙したものだけを配信する。画像は `public/` 直下のものに限る。
+  - 課題文の配信：起動時に `public/texts/` の `.txt` を読み込んでメモリに保持し、`/api/texts`（一覧）と `/texts/<ファイル名>` で返す。課題文を追加したら、反映にはサーバーの再起動（＝再デプロイ）が要る。
+  - マルチプレイ：ルームはサーバーのメモリ上にだけある（DB なし）。メッセージの種類は `CREATE_ROOM`・`JOIN_ROOM`・`UPDATE_ROOM_SETTINGS`・`SET_READY`・`SET_TEAM`・`START_GAME`・`SUBMIT_RESULT`・`FINALIZE_RESULTS`・`RETURN_TO_LOBBY`・`CHAT_MESSAGE`。
+- `public/index.html`：画面・CSS・JavaScript をすべてこの 1 ファイルに持つ（約 3,800 行）。画面は `.screen` 要素の切り替え（`showScreen()`）で遷移する。
+- `public/rules.html`（ルール説明）・`public/qa.html`（Q&A）・`public/updates.html`（アップデート内容）：独立した静的ページ。
+- 環境変数はプログラムからは `PORT` しか読まない。秘密情報は扱わない。
+
+### 起動と確認
+- `npm start`（＝ `node server.js`）。ポートは `PORT`、未指定なら 3000。
+- Claude Code のプレビュー用設定は `.claude/launch.json`（名前 `worpro-server`、ポート 3000）。
+- 自動テストはない（`npm test` は未設定）。変更はブラウザで実際に操作して確かめる。マルチプレイは 2 つ以上のタブ（ホストとゲスト）で確認する。
+
+### デプロイ
+- Railway（Hobby プラン）。GitHub 連携でデプロイされ、`main` に push すると本番に反映される。
+- 本番 URL：https://worpro-server-production.up.railway.app/ （`index.html` の X シェア文面にも直書きしている）
+- デプロイ・再起動でメモリ上のルームはすべて消える。日曜の練習会（14 時〜）の最中は避ける。
+- `server.js` を変えたときは、本番もサーバーの再起動で初めて反映される（デプロイで再起動される）。
+
+### 採点（3 ルール）
+採点はすべてクライアント側（`public/index.html` の末尾近く）で行う。サーバーは各自が計算した結果を中継し、順位表に配るだけである。
+- 共通の前処理：`prepareScoredDiff()`（入力末尾の未確定部分の除外、採点範囲の制限）→ `computeDiff()`（差分）→ `normalizeDiffBoundaries()` → `buildSegments()`。全体のまとめは `scoreAll()`。
+- エラーの数え方：`countWarpro()`・`countMainichi()`・`countIntersteno()`。
+- 得点：`pointsWarpro()`・`pointsMainichi()`（特別点は `mainichiBonusRate()`・`mainichiBonus()`）・`pointsIntersteno()`。結果画面の計算式の文面は `scoreFormulaText()` で、得点計算と同じ式を書き下している。両者は必ず一緒に直す。
+- 失格ライン・正確賞：定数 `DQ_WARPRO_MISS`・`DQ_MAINICHI_MISS`・`DQ_INTERSTENO_RATE`・`ACCURACY_AWARD_CHARS`。
+- ルールの説明文は `public/rules.html` にある。採点を変えたら説明も合わせる。
+
+### 課題文
+- 置き場所：`public/texts/YYYYMMDD_課題N_テーマ.txt`（例：`20261206_課題1_防風林.txt`）。日付は練習会の日。
+- 中身：UTF-8 の本文だけ（タイトル行は入れない）。段落の頭は全角スペース 1 つ。改行はプレイ中の Enter に当たる。
+- 作成要件：3,500 字以上、常用漢字の範囲、全角文字のみ（半角英数字・記号を入れない）。新しく作る課題文は `tools/check-text.js` で確かめる。2026 年 7〜8 月ごろまでの課題文には、この要件を満たさないものも多い。
+- 画面の課題文一覧は、ファイル名の日付で月ごと・公開日ごとにまとめて表示する（`parseTextName()`）。命名規則に合わないファイルは「その他」に入る。
+- 動作確認用のサンプル（日本国憲法）は、ファイルではなく `index.html` の `SAMPLE_TEXTS` に埋め込んである。
+
+### tools/
+- `tools/check-text.js`：課題文の機械チェック（3,500 字以上か、常用漢字表外の漢字がないか、半角文字がないか）。
+  - `node tools/check-text.js <txt> [...]` で確認する。`--fix` を付けると、半角英数字・記号を全角に直した `<元の名前>.fixed.txt` を書き出す。
+  - 語彙の難しさは判定できないので、人が読んで確かめる。
+- `tools/joyo-kanji.txt`：上のチェックが使う常用漢字の一覧。
+
+### バージョン表記
+- アップデートを出すときは、`index.html` のフッター（`footer-version`、現在 v1.1.5）と `public/updates.html` の更新履歴を合わせて更新する。
+
+## 返答と記録
+- 本人への返答は日本語・常体（である調）。
+- 意味のある作業の区切りで、welame-hub の `reports/TEMPLATE.md` の形の報告を作る。
+  welame-hub に書き込めない環境なら、報告を本人に渡す（本人が管理役のチャットに貼る）。
