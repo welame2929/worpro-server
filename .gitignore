@@ -1,1 +1,5 @@
 node_modules/
+
+# 配信前の課題文の下書き（テーマがネタバレになるため公開しない）
+drafts/*
+!drafts/README.md
