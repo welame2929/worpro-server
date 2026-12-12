@@ -8,7 +8,16 @@
 // 「語彙が中学生に分かるレベルか」は機械判定できないため対象外。生成時のAIプロンプトや
 // 人手レビューで別途確認すること。
 //
+// 上の 3 項目（合否）のほかに、難易度の「参考値」を出す。参考値は警告だけで、合否には関係しない。
+//   ・漢字率・ひらがな率・カタカナ率・一文の平均字数・熟語率（漢字のうち2字以上続く並びに含まれる割合）
+//   ・開き語（常用漢字で書けるのにかなで書かれた語。一覧は tools/hiraki-words.txt）
+// 目安から外れたもの・合否で落ちたものがあれば、モデルにそのまま貼れる「直しの指示」を出す。
+// 目安は全国高等学校ワープロ競技大会の競技問題（令和6〜8年度の3本：漢字率 36〜38%、
+// 一文 43〜46字、熟語率 80〜89%）と、JIKAGAMI の 2026年7月の課題文（漢字率 約34%）から決めた。
+//
 // 使い方: node tools/check-text.js <チェックするtxtファイル> [...複数可]
+//        node tools/check-text.js --summary <txtファイル> [...]
+//          1本1行で参考値だけを並べる（過去の課題文との見比べ用）。
 //        node tools/check-text.js --fix <チェックするtxtファイル>
 //          半角英数字・記号・半角スペースを全角に自動変換した <元ファイル名>.fixed.txt を書き出す。
 //          （半角カタカナの変換や表外字の言い換えは対象外。手直し後に再チェックすること）
@@ -18,6 +27,15 @@ const path = require('path');
 
 const MIN_CHARS = 3500;
 const JOYO_LIST_PATH = path.join(__dirname, 'joyo-kanji.txt');
+const HIRAKI_LIST_PATH = path.join(__dirname, 'hiraki-words.txt');
+
+// 参考値の目安（この範囲を外れたら警告する）
+const KANJI_RATE_MIN = 33;   // 漢字率（%）
+const KANJI_RATE_MAX = 38;
+const SENTENCE_LEN_MIN = 35; // 一文の平均字数
+const SENTENCE_LEN_MAX = 55;
+const KATAKANA_HEAVY = 10;   // カタカナ率（%）がこれ以上なら、漢字率の低さはテーマのせいかもしれないと添える
+const HIRAKI_SHOW_LINES = 5; // 開き語ごとに表示する行番号の数
 
 function loadJoyoSet() {
   const raw = fs.readFileSync(JOYO_LIST_PATH, 'utf8');
@@ -28,6 +46,73 @@ function isKanji(ch) {
   const cp = ch.codePointAt(0);
   return (cp >= 0x4E00 && cp <= 0x9FFF) || (cp >= 0x3400 && cp <= 0x4DBF);
 }
+
+// 開き語の一覧を読む（書式は tools/hiraki-words.txt の冒頭を参照）
+function loadHirakiWords() {
+  const raw = fs.readFileSync(HIRAKI_LIST_PATH, 'utf8');
+  const words = [];
+  for (const line of raw.split(/\r?\n/)) {
+    if (!line.trim() || line.startsWith('#')) continue;
+    const [kana, kanji, follow = '', exclude = ''] = line.split('\t');
+    if (!kana || !kanji) continue;
+    words.push({ kana, kanji, follow, excludes: exclude.split('|').filter(Boolean) });
+  }
+  return words;
+}
+
+// 開き語として数えてよい直前の字：助詞・句読点・かっこ・空白。
+// 漢字やひらがなの後ろは数えない（「気持ちが」の「ちが」、「私たちが」の「ちが」などを拾わないため）。
+const HIRAKI_PREV = new Set([...'をがにはでともへのやてか、。「」『』（）　']);
+
+function findHiraki(text, words) {
+  const found = [];
+  for (const w of words) {
+    const hits = [];
+    let from = 0, idx;
+    while ((idx = text.indexOf(w.kana, from)) !== -1) {
+      from = idx + 1;
+      const prev = idx === 0 ? '\n' : text[idx - 1];
+      if (prev !== '\n' && !HIRAKI_PREV.has(prev)) continue;
+      const next = text[idx + w.kana.length] || '';
+      if (w.follow && !w.follow.includes(next)) continue;
+      // 数えない並びの一部なら除く（「にもかかわらず」の「かかわ」など）
+      if (w.excludes.some(ex => {
+        for (let k = ex.indexOf(w.kana); k !== -1; k = ex.indexOf(w.kana, k + 1)) {
+          if (text.startsWith(ex, idx - k)) return true;
+        }
+        return false;
+      })) continue;
+      hits.push(text.slice(0, idx).split('\n').length); // 行番号
+    }
+    if (hits.length) found.push({ ...w, count: hits.length, lines: hits });
+  }
+  return found.sort((a, b) => b.count - a.count);
+}
+
+// 難易度の参考値を計算する（段落頭の全角スペースは字種の計算から除く）
+function computeStats(text) {
+  const body = text.replace(/\r?\n/g, '');
+  const chars = [...body].filter(ch => ch !== '　');
+  const n = chars.length || 1;
+  let kanji = 0, hira = 0, kata = 0;
+  for (const ch of chars) {
+    if (isKanji(ch) || ch === '々') kanji++;
+    else if (/[\u3041-\u309F]/.test(ch)) hira++;
+    else if (/[\u30A0-\u30FF]/.test(ch)) kata++;
+  }
+  const sentences = body.split('。').filter(s => s.trim()).length || 1;
+  const runs = body.match(/[\u3400-\u4DBF\u4E00-\u9FFF々]+/g) || [];
+  const inJukugo = runs.filter(r => r.length >= 2).reduce((a, r) => a + r.length, 0);
+  return {
+    kanjiRate: kanji / n * 100,
+    hiraRate: hira / n * 100,
+    kataRate: kata / n * 100,
+    sentenceLen: [...body].length / sentences,
+    jukugoRate: kanji ? inJukugo / kanji * 100 : 0,
+  };
+}
+
+const pct = x => x.toFixed(1) + '%';
 
 // 半角英数字・半角記号・半角スペース・半角カタカナをまとめて「半角文字」とみなす
 function isHalfWidth(ch) {
@@ -47,7 +132,7 @@ function toFullWidthAscii(text) {
   }).join('');
 }
 
-function checkText(filePath, joyoSet) {
+function checkText(filePath, joyoSet, hirakiWords) {
   const text = fs.readFileSync(filePath, 'utf8');
   const totalChars = [...text.replace(/\n/g, '')].length;
 
@@ -87,15 +172,67 @@ function checkText(filePath, joyoSet) {
   }
 
   console.log(ok ? '=> 機械チェック: 合格（語彙レベルは別途目視確認）' : '=> 機械チェック: 要修正');
+
+  // ---- 参考値（警告だけ。合否には関係しない） ----
+  const st = computeStats(text);
+  const hiraki = findHiraki(text, hirakiWords);
+  const kanjiLow = st.kanjiRate < KANJI_RATE_MIN, kanjiHigh = st.kanjiRate > KANJI_RATE_MAX;
+  const sentLong = st.sentenceLen > SENTENCE_LEN_MAX, sentShort = st.sentenceLen < SENTENCE_LEN_MIN;
+  const mark = bad => (bad ? '  ⚠' : '');
+  console.log('--- 難易度の参考値（警告のみ） ---');
+  console.log(`漢字率: ${pct(st.kanjiRate)}（目安 ${KANJI_RATE_MIN}〜${KANJI_RATE_MAX}%）${mark(kanjiLow || kanjiHigh)}`);
+  console.log(`ひらがな率: ${pct(st.hiraRate)}  カタカナ率: ${pct(st.kataRate)}` +
+    (kanjiLow && st.kataRate >= KATAKANA_HEAVY ? '（カタカナが多いので、漢字率の低さはテーマのせいかもしれない）' : ''));
+  console.log(`一文の平均字数: ${st.sentenceLen.toFixed(1)}字（目安 ${SENTENCE_LEN_MIN}〜${SENTENCE_LEN_MAX}字）${mark(sentLong || sentShort)}`);
+  console.log(`熟語率: ${pct(st.jukugoRate)}（全商の競技問題は 80〜89%。低いほど和語・かなが多い）`);
+  const hirakiTotal = hiraki.reduce((a, h) => a + h.count, 0);
+  console.log(`開き語: ${hirakiTotal}か所${mark(hirakiTotal > 0)}`);
+  for (const h of hiraki) {
+    const lines = h.lines.slice(0, HIRAKI_SHOW_LINES).join(',') + (h.lines.length > HIRAKI_SHOW_LINES ? ',…' : '');
+    console.log(`  ・${h.kana}… → ${h.kanji}…  ${h.count}回  行: ${lines}`);
+  }
+
+  // ---- 直しの指示（モデルにそのまま貼る文面） ----
+  const advice = [];
+  if (totalChars < MIN_CHARS) advice.push(`本文が${totalChars}字で、${MIN_CHARS}字に足りない。内容を足して${MIN_CHARS}字以上にする。`);
+  if (kanjiViolations.size) advice.push(`常用漢字でない字（${[...kanjiViolations.keys()].map(c => `「${c}」`).join('')}）を含む語を、別の語に言い換えるか、かなで書く。`);
+  if (halfWidthViolations.length) advice.push('半角の英数字・記号を全角に直す。');
+  if (hiraki.length) advice.push('かなで書いている次の語を漢字で書く：' +
+    hiraki.map(h => `${h.kana}…→${h.kanji}…（${h.count}か所）`).join('、') + '。');
+  if (kanjiLow) advice.push(`漢字率が${pct(st.kanjiRate)}で、目安（${KANJI_RATE_MIN}〜${KANJI_RATE_MAX}%）より低い。` +
+    '常用漢字で書ける語は漢字で書き、説明文でふつうに使う漢語（普及・設置・導入など）も使う。');
+  if (kanjiHigh) advice.push(`漢字率が${pct(st.kanjiRate)}で、目安（${KANJI_RATE_MIN}〜${KANJI_RATE_MAX}%）より高い。` +
+    '中学生に難しい漢語や専門用語を、易しい言い方に改める（漢字をかなに開いて下げるのではなく、語を選び直す）。');
+  if (sentLong) advice.push(`一文が平均${st.sentenceLen.toFixed(1)}字と長い。長い文を分けて、一文をおおむね30〜60字にする。`);
+  if (sentShort) advice.push(`一文が平均${st.sentenceLen.toFixed(1)}字と短い。短い文が続くところをつなげて、一文をおおむね30〜60字にする。`);
+  if (advice.length) {
+    console.log('--- 直しの指示（モデルにそのまま貼る） ---');
+    console.log('次の点を直して、本文の全文を出力し直してほしい。');
+    for (const a of advice) console.log(`・${a}`);
+    if (totalChars >= MIN_CHARS) console.log(`・直したあとも${MIN_CHARS}字以上を保つ。`);
+  }
   return ok;
+}
+
+// --summary：1本1行で参考値を並べる
+function printSummary(targets, hirakiWords) {
+  console.log(['漢字率', 'ひらがな', 'カタカナ', '一文', '熟語率', '開き', 'ファイル'].join('\t'));
+  for (const t of targets) {
+    const text = fs.readFileSync(t, 'utf8');
+    const st = computeStats(text);
+    const hiraki = findHiraki(text, hirakiWords).reduce((a, h) => a + h.count, 0);
+    console.log([pct(st.kanjiRate), pct(st.hiraRate), pct(st.kataRate), st.sentenceLen.toFixed(1),
+      pct(st.jukugoRate), String(hiraki), path.basename(t)].join('\t'));
+  }
 }
 
 function main() {
   const args = process.argv.slice(2);
   const fixMode = args.includes('--fix');
-  const targets = args.filter(a => a !== '--fix');
+  const summaryMode = args.includes('--summary');
+  const targets = args.filter(a => a !== '--fix' && a !== '--summary');
   if (targets.length === 0) {
-    console.error('使い方: node tools/check-text.js [--fix] <チェックするtxtファイル> [...複数可]');
+    console.error('使い方: node tools/check-text.js [--fix | --summary] <チェックするtxtファイル> [...複数可]');
     process.exit(1);
   }
 
@@ -110,13 +247,17 @@ function main() {
     return;
   }
 
+  const hirakiWords = loadHirakiWords();
+  if (summaryMode) { printSummary(targets, hirakiWords); return; }
+
   const joyoSet = loadJoyoSet();
   let allOk = true;
   for (const t of targets) {
-    const ok = checkText(t, joyoSet);
+    const ok = checkText(t, joyoSet, hirakiWords);
     allOk = allOk && ok;
   }
   process.exitCode = allOk ? 0 : 1;
 }
 
-main();
+if (require.main === module) main();
+module.exports = { computeStats, findHiraki, loadHirakiWords };
