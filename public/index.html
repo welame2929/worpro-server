@@ -235,6 +235,27 @@ body{font-family:'Noto Sans JP',sans-serif;background:var(--bg);color:var(--text
 }
 .btn-back:hover{background:#3a4278;color:var(--white);}
 .btn-back:focus-visible{outline:2px solid var(--cyan-bright);outline-offset:2px;}
+/* 押した瞬間にボタンを少し沈ませ、押せたことを手応えで伝える。
+   沈むときだけ速く（0.06秒）し、離したときは各ボタンの transition で戻す。
+   個別の :active（.btn-primary など）より詳細度を高くして、すべてのボタンにそろえて効かせる。 */
+button:not(:disabled):active,.btn-share:active{
+  transform:translateY(1px) scale(.98);
+  transition-duration:.06s;
+}
+/* 入力ミス・エラーを知らせるとき、入力欄（なければエラー文）を左右に小さく揺らす。shakeField() で付け外しする */
+@keyframes shake{
+  0%,100%{transform:translateX(0);}
+  20%{transform:translateX(-6px);}
+  40%{transform:translateX(5px);}
+  60%{transform:translateX(-4px);}
+  80%{transform:translateX(2px);}
+}
+.shake{animation:shake .32s ease-in-out;}
+/* OSで「視差効果を減らす」を選んでいる人には動かさない（押下は明るさの変化だけで伝える） */
+@media (prefers-reduced-motion: reduce){
+  button:not(:disabled):active,.btn-share:active{transform:none;filter:brightness(.92);}
+  .shake{animation:none;}
+}
 @media (max-width:520px){
   .action-row{grid-template-columns:1fr;}
 }
@@ -1708,10 +1729,26 @@ function savePlayerPrefs(){
   if(radio){ radio.checked=true; playerImeRule=radio.value; }
 })();
 
+// 入力欄やエラー文を左右に揺らして、エラーに気づかせる。
+// 続けて同じエラーが出たときも揺れるよう、クラスを外してから付け直す（offsetWidth の読み出しでアニメーションを再始動させる）。
+function shakeField(el){
+  if(!el) return;
+  el.classList.remove('shake');
+  void el.offsetWidth;
+  el.classList.add('shake');
+}
+document.addEventListener('animationend',e=>{ if(e.animationName==='shake') e.target.classList.remove('shake'); });
+
+// エラー文を表示し、field（入力欄）があればそれを、なければエラー文自体を揺らす
+function showErrorMsg(el,msg,field){
+  el.textContent=msg; el.classList.add('show');
+  shakeField(field||el);
+}
+
 function goToHostOrJoin(mode){
   const name=document.getElementById('player-name-input').value.trim();
   const errEl=document.getElementById('name-err');
-  if(!name){ errEl.textContent='ハンドルネームを入力してください'; errEl.classList.add('show'); return; }
+  if(!name){ showErrorMsg(errEl,'ハンドルネームを入力してください',document.getElementById('player-name-input')); return; }
   errEl.classList.remove('show');
   playerName=name;
   savePlayerPrefs();
@@ -1820,8 +1857,7 @@ function connectWS(callback){
     const active=document.querySelector('.screen.active');
     const errId={'join-screen':'join-err','lobby-screen':'lobby-err'}[active && active.id] || 'name-err';
     const el=document.getElementById(errId);
-    el.textContent='サーバーへの接続に失敗しました。時間をおいて、もう一度お試しください。';
-    el.classList.add('show');
+    showErrorMsg(el,'サーバーへの接続に失敗しました。時間をおいて、もう一度お試しください。');
   };
   sock.onclose=()=>{
     if(ws!==sock) return; // 意図して閉じた接続・置き去りの接続の close は無視する
@@ -1861,8 +1897,7 @@ function handleConnectionLost(){
   if(active && ['multi-mode-screen','team-setup-screen','join-screen'].includes(active.id)){
     showScreen('multi-name-screen');
     const el=document.getElementById('name-err');
-    el.textContent='サーバーとの接続が切れました。もう一度やり直してください。';
-    el.classList.add('show');
+    showErrorMsg(el,'サーバーとの接続が切れました。もう一度やり直してください。');
   }
 }
 
@@ -1976,9 +2011,9 @@ function joinRoom(){
 document.getElementById('room-id-input').addEventListener('keydown',e=>{
   if(e.key==='Enter' && !e.isComposing){ e.preventDefault(); joinRoom(); }
 });
+// ルームIDの誤り（未入力・存在しない部屋など）なので、ルームIDの入力欄を揺らす
 function showJoinErr(msg){
-  const el=document.getElementById('join-err');
-  el.textContent=msg; el.classList.add('show');
+  showErrorMsg(document.getElementById('join-err'),msg,document.getElementById('room-id-input'));
 }
 
 // =====================================================================
@@ -2102,7 +2137,7 @@ function appendChatMessage(msg){
 function showChatError(message){
   for(const p of CHAT_PANES){
     const el=document.getElementById(p.err);
-    el.textContent=message; el.classList.add('show');
+    showErrorMsg(el,message);
     setTimeout(()=>el.classList.remove('show'),4000);
   }
 }
@@ -2374,13 +2409,12 @@ function handleServerMsg(msg){
 
     case 'ERROR':{
       // join画面かロビー画面かで表示先を変える
-      const joinErr=document.getElementById('join-err');
       const lobbyErr=document.getElementById('lobby-err');
       const active=document.querySelector('.screen.active');
       if(active&&active.id==='join-screen'){
-        joinErr.textContent=msg.message; joinErr.classList.add('show');
+        showJoinErr(msg.message);
       } else {
-        lobbyErr.textContent=msg.message; lobbyErr.classList.add('show');
+        showErrorMsg(lobbyErr,msg.message);
         setTimeout(()=>lobbyErr.classList.remove('show'),4000);
       }
       break;
