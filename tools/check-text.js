@@ -11,6 +11,8 @@
 // 上の 3 項目（合否）のほかに、難易度の「参考値」を出す。参考値は警告だけで、合否には関係しない。
 //   ・漢字率・ひらがな率・カタカナ率・一文の平均字数・熟語率（漢字のうち2字以上続く並びに含まれる割合）
 //   ・開き語（常用漢字で書けるのにかなで書かれた語。一覧は tools/hiraki-words.txt）
+// また、漢検の準2級・2級に配当された漢字（常用漢字の中でも難しめの字。一覧は tools/kanken-kanji.txt）を
+// 使っていれば一覧にする。禁止ではなく、言い換えるかどうかは人が決めるので、直しの指示には入れない。
 // 目安から外れたもの・合否で落ちたものがあれば、モデルにそのまま貼れる「直しの指示」を出す。
 // 目安は全国高等学校ワープロ競技大会の競技問題（令和6〜8年度の3本：漢字率 36〜38%、
 // 一文 43〜46字、熟語率 80〜89%）と、JIKAGAMI の 2026年7月の課題文（漢字率 約34%）から決めた。
@@ -28,6 +30,7 @@ const path = require('path');
 const MIN_CHARS = 3500;
 const JOYO_LIST_PATH = path.join(__dirname, 'joyo-kanji.txt');
 const HIRAKI_LIST_PATH = path.join(__dirname, 'hiraki-words.txt');
+const KANKEN_LIST_PATH = path.join(__dirname, 'kanken-kanji.txt');
 
 // 参考値の目安（この範囲を外れたら警告する）
 const KANJI_RATE_MIN = 33;   // 漢字率（%）
@@ -58,6 +61,44 @@ function loadHirakiWords() {
     words.push({ kana, kanji, follow, excludes: exclude.split('|').filter(Boolean) });
   }
   return words;
+}
+
+// 漢検の級別一覧を読む：漢字 -> 級名（書式は tools/kanken-kanji.txt の冒頭を参照）
+// 一覧の並び（準2級、2級）を級の順として保つ。
+function loadKankenGrades() {
+  const raw = fs.readFileSync(KANKEN_LIST_PATH, 'utf8');
+  const grades = new Map();
+  for (const line of raw.split(/\r?\n/)) {
+    if (!line.trim() || line.startsWith('#')) continue;
+    const [grade, chars = ''] = line.split('\t');
+    for (const ch of chars) grades.set(ch, grade);
+  }
+  return grades;
+}
+
+// 準2級・2級の漢字を使っている箇所を集める。
+// どの語で使ったか分かるよう、その字を含む漢字の並び（例：暗闇、海溝）を添える。
+function findKanken(text, grades) {
+  const found = new Map(); // 漢字 -> {grade, count, words:Set, lines:Set}
+  const lines = text.split('\n');
+  lines.forEach((ln, i) => {
+    const re = /[㐀-䶿一-鿿々]+/g;
+    let m;
+    while ((m = re.exec(ln))) {
+      for (const ch of m[0]) {
+        const grade = grades.get(ch);
+        if (!grade) continue;
+        const rec = found.get(ch) || { char: ch, grade, count: 0, words: new Set(), lines: new Set() };
+        rec.count++;
+        rec.words.add(m[0]);
+        rec.lines.add(i + 1);
+        found.set(ch, rec);
+      }
+    }
+  });
+  const order = [...new Set(grades.values())].reverse(); // 難しい級（2級）を先に
+  return [...found.values()].sort((a, b) =>
+    order.indexOf(a.grade) - order.indexOf(b.grade) || b.count - a.count);
 }
 
 // 開き語として数えてよい直前の字：助詞・句読点・かっこ・空白。
@@ -132,7 +173,7 @@ function toFullWidthAscii(text) {
   }).join('');
 }
 
-function checkText(filePath, joyoSet, hirakiWords) {
+function checkText(filePath, joyoSet, hirakiWords, kankenGrades) {
   const text = fs.readFileSync(filePath, 'utf8');
   const totalChars = [...text.replace(/\n/g, '')].length;
 
@@ -192,6 +233,17 @@ function checkText(filePath, joyoSet, hirakiWords) {
     console.log(`  ・${h.kana}… → ${h.kanji}…  ${h.count}回  行: ${lines}`);
   }
 
+  // ---- 漢検準2級・2級の漢字（一覧にするだけ。言い換えるかは人が決める） ----
+  const kanken = findKanken(text, kankenGrades);
+  console.log(`--- 漢検準2級・2級の漢字（確認用。言い換えるかは人が決める） ---`);
+  console.log(kanken.length ? `${kanken.length}種` : 'なし');
+  for (const k of kanken) {
+    const lines = [...k.lines];
+    const shownLines = lines.slice(0, HIRAKI_SHOW_LINES).join(',') + (lines.length > HIRAKI_SHOW_LINES ? ',…' : '');
+    const words = [...k.words].filter(w => w !== k.char); // 1 字だけの並び（遡る、釣り など）は字そのものなので省く
+    console.log(`  ・「${k.char}」${k.grade}  ${k.count}回  ${words.length ? `語: ${words.join('・')}  ` : ''}行: ${shownLines}`);
+  }
+
   // ---- 直しの指示（モデルにそのまま貼る文面） ----
   const advice = [];
   if (totalChars < MIN_CHARS) advice.push(`本文が${totalChars}字で、${MIN_CHARS}字に足りない。内容を足して${MIN_CHARS}字以上にする。`);
@@ -215,14 +267,15 @@ function checkText(filePath, joyoSet, hirakiWords) {
 }
 
 // --summary：1本1行で参考値を並べる
-function printSummary(targets, hirakiWords) {
-  console.log(['漢字率', 'ひらがな', 'カタカナ', '一文', '熟語率', '開き', 'ファイル'].join('\t'));
+function printSummary(targets, hirakiWords, kankenGrades) {
+  console.log(['漢字率', 'ひらがな', 'カタカナ', '一文', '熟語率', '開き', '準2・2級', 'ファイル'].join('\t'));
   for (const t of targets) {
     const text = fs.readFileSync(t, 'utf8');
     const st = computeStats(text);
     const hiraki = findHiraki(text, hirakiWords).reduce((a, h) => a + h.count, 0);
+    const kanken = findKanken(text, kankenGrades).length; // 種類の数
     console.log([pct(st.kanjiRate), pct(st.hiraRate), pct(st.kataRate), st.sentenceLen.toFixed(1),
-      pct(st.jukugoRate), String(hiraki), path.basename(t)].join('\t'));
+      pct(st.jukugoRate), String(hiraki), String(kanken), path.basename(t)].join('\t'));
   }
 }
 
@@ -248,16 +301,17 @@ function main() {
   }
 
   const hirakiWords = loadHirakiWords();
-  if (summaryMode) { printSummary(targets, hirakiWords); return; }
+  const kankenGrades = loadKankenGrades();
+  if (summaryMode) { printSummary(targets, hirakiWords, kankenGrades); return; }
 
   const joyoSet = loadJoyoSet();
   let allOk = true;
   for (const t of targets) {
-    const ok = checkText(t, joyoSet, hirakiWords);
+    const ok = checkText(t, joyoSet, hirakiWords, kankenGrades);
     allOk = allOk && ok;
   }
   process.exitCode = allOk ? 0 : 1;
 }
 
 if (require.main === module) main();
-module.exports = { computeStats, findHiraki, loadHirakiWords };
+module.exports = { computeStats, findHiraki, loadHirakiWords, findKanken, loadKankenGrades };
