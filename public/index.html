@@ -224,8 +224,6 @@ body{font-family:'Noto Sans JP',sans-serif;background:var(--bg);color:var(--text
   .result-actions{flex-direction:column; gap:8px;}
 }
 .btn-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;}
-/* 操作列（.action-row）の右側に主アクションを2つ並べる場合 */
-.btn-pair.action-pair{margin-bottom:0;}
 /* 分割レイアウトの画面下部の操作列：左に「戻る」、右に主アクションを幅広で置く */
 .action-row{display:grid;grid-template-columns:1fr 2fr;gap:12px;margin-top:4px;}
 .btn-back{
@@ -456,11 +454,11 @@ input[type="file"]{display:none;}
 .radio-group input:focus-visible + label{outline:2px solid var(--cyan);outline-offset:2px;}
 /* IME方式の選択肢だけは説明文が長いため、タイトル（大）＋説明（小）の2行構成にする。
    選択マークの形状は .radio-group 共通のものをそのまま使う。 */
-#ime-rule-select label{padding:12px 14px 12px 46px;}
-#ime-rule-select .opt-title{display:block;font-size:16px;line-height:1.45;}
-#ime-rule-select .opt-desc{display:block;font-size:12px;line-height:1.55;margin-top:1px;color:#5a6490;}
+.ime-select label{padding:12px 14px 12px 46px;}
+.ime-select .opt-title{display:block;font-size:16px;line-height:1.45;}
+.ime-select .opt-desc{display:block;font-size:12px;line-height:1.55;margin-top:1px;color:#5a6490;}
 /* 選択中は地色がシアンになるため、説明文も白系に寄せて可読性を保つ */
-#ime-rule-select input:checked + label .opt-desc{color:rgba(255,255,255,0.88);}
+.ime-select input:checked + label .opt-desc{color:rgba(255,255,255,0.88);}
 /* プレイ時間スライダー（1〜10分・1分刻み） */
 .duration-slider-wrap{
   background:#ffffff; border:1.5px solid #9fb1da; border-radius:8px;
@@ -503,10 +501,10 @@ input[type="file"]{display:none;}
 #solo-selected-info:empty,#host-selected-info:empty{display:none;}
 /* 選択カード内の※注記 */
 .form-note{font-size:12px;color:#4658a8;margin-top:8px;line-height:1.6;}
-/* IMEレギュレーションの区切り注記（「通常」と例外選択肢の間に挟む） */
-.ime-split-note{
-  font-size:13px; color:#3a4aa0; line-height:1.6;
-  margin:8px 4px 6px; padding:0;
+/* IME方式の2つの軸（変換のしかた／変換学習・辞書登録）の小見出し */
+.ime-axis-title{
+  font-size:14px; font-weight:500; color:#3a4aa0; line-height:1.6;
+  margin:14px 2px 6px;
 }
 
 /* エラーメッセージ */
@@ -533,7 +531,8 @@ input[type="file"]{display:none;}
 .badge-host{background:#dde3f7;color:#3a4aa0;}
 .badge-ready{background:#d6f0dd;color:#1f7a3a;}
 .badge-notready{background:#eceef5;color:#7a82a0;}
-.ime-tag{font-size:12px;color:#3a4aa0;background:#dde3f7;padding:2px 8px;border-radius:4px;}
+/* 2つの軸を並べると長くなるので、狭い画面では折り返す（右端の状態バッジに重ねない） */
+.ime-tag{font-size:12px;color:#3a4aa0;background:#dde3f7;padding:2px 8px;border-radius:4px;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
 /* チーム名タグ。IMEタグと並ぶため、色を変えて役割を区別する */
 .team-tag{font-size:12px;color:#7a4a10;background:#f7e6c8;padding:2px 8px;border-radius:4px;
   /* チーム名はホストの自由入力なので、極端に長い・幅の広い名前でも一定幅で省略する */
@@ -558,6 +557,7 @@ input[type="file"]{display:none;}
 /* ロビーのルームID表示。「参加者」ボックスの真上に置き、共有すべき情報だと
    一目で伝わるようにする（初見でも迷わないよう説明文を添える） */
 .room-id-card{text-align:center;}
+.room-id-card .room-name-value{font-size:18px;font-weight:500;color:var(--navy);margin-bottom:10px;}
 .room-id-card .room-id-label{font-size:12px;color:#4658a8;letter-spacing:.08em;margin-bottom:6px;}
 .room-id-card .room-id-value{font-size:38px;font-weight:500;color:var(--navy);letter-spacing:.18em;font-family:'BIZ UDGothic',monospace;}
 .room-id-card .room-id-hint{font-size:13px;color:#4658a8;margin-top:10px;}
@@ -585,6 +585,39 @@ input[type="file"]{display:none;}
 .room-id-copy:focus-visible{outline:2px solid var(--cyan); outline-offset:2px;}
 /* コピー完了の一時表示。選択状態と同じシアンの塗りで「反応した」ことを示す */
 .room-id-copy.copied{background:var(--cyan); border-color:var(--cyan); color:#ffffff;}
+
+/* ===ルーム一覧=== */
+.room-list{display:flex; flex-direction:column; gap:8px;}
+.room-row{
+  display:flex; align-items:center; gap:12px;
+  background:#eaf0fa; border:1px solid #b3c3e2; border-radius:8px; padding:10px 12px;
+}
+.room-row-main{flex:1; min-width:0;}
+.room-row-name{display:flex; align-items:center; gap:8px; font-size:16px; color:var(--navy);}
+.room-row-name .player-badge{flex-shrink:0;}
+.room-row-info{font-size:12.5px; color:#4658a8; line-height:1.6; margin-top:2px;}
+.room-row .btn-primary{width:auto; min-width:5.5em; padding:9px 16px; font-size:14px; flex-shrink:0;}
+/* 対戦中で入れないルーム。明るい行の中なので、共通の暗い無効色ではなく淡い色にする */
+.room-row .btn-primary:disabled{background:#dfe5f1; border:1px solid #c3cde4; color:#7a82a0;}
+.room-list-empty{font-size:14px; color:#4658a8; line-height:1.8; text-align:center; padding:18px 8px;}
+.room-id-entry{display:flex; gap:8px;}
+.room-id-entry .text-input{flex:1; min-width:0; text-transform:uppercase; font-size:20px; letter-spacing:.15em; text-align:center;}
+.room-id-entry .text-input::placeholder{letter-spacing:.05em;}
+.room-id-entry .btn-primary{width:auto; padding:10px 22px; flex-shrink:0;}
+/* 退出させられたときなど、エラーではない知らせ */
+.notice-msg{background:#fdf4e0; border:1px solid #f0cd84; border-radius:8px; padding:12px 16px; margin-bottom:1rem; font-size:13.5px; color:#5f4310; line-height:1.7;}
+/* 招待リンクで開いたときの案内 */
+.invite-note{background:#e3f5fa; border:1px solid var(--cyan); border-radius:8px; padding:12px 16px; margin-bottom:1rem; font-size:14px; color:var(--navy); line-height:1.7;}
+.link-btn{background:none; border:none; padding:0; font:inherit; font-size:13px; color:#3a4aa0; text-decoration:underline; text-underline-offset:3px; cursor:pointer;}
+.link-btn:focus-visible{outline:2px solid var(--cyan); outline-offset:2px;}
+/* 参加者を退出させるボタン（ホストのみ）。誤って押しにくいよう控えめにする */
+.kick-btn{flex-shrink:0; background:#ffffff; border:1px solid #c3b3bf; border-radius:4px; padding:2px 8px; font-size:12px; font-family:inherit; color:#8b1c1c; cursor:pointer; transition:all .15s;}
+.kick-btn:hover{background:#fde8e8; border-color:#d89a9a;}
+.kick-btn:focus-visible{outline:2px solid var(--cyan); outline-offset:2px;}
+@media (max-width:520px){
+  .player-row{flex-wrap:wrap; justify-content:flex-end;}
+  .player-row > .name-wrap{flex-basis:60%;}
+}
 
 /* ===ロビーのチャット=== */
 .chat-log{
@@ -840,6 +873,7 @@ input[type="file"]{display:none;}
   #ranking-table th:nth-child(3){width:4.6em;}
   #ranking-table th:nth-child(4){width:5em;}
   #ranking-table th:nth-child(5){width:4em;}
+  #ranking-table .ime-tag{font-size:11px; padding:2px 4px;}
 }
 .ranking-table th{background:#8098D6;color:#ffffff;padding:6px 10px;text-align:left;font-weight:500;}
 .ranking-table td{padding:7px 10px;border-bottom:1.5px solid #8098D6;color:#2e3658;}
@@ -899,7 +933,7 @@ input[type="file"]{display:none;}
         <a href="https://github.com/welame2929/worpro-server/tree/main/public/texts" target="_blank" rel="noopener noreferrer">課題文txt一覧</a>
         <a href="https://docs.google.com/forms/d/e/1FAIpQLSfb3YxhlhfkzLhUAV1nGt9VM6058ParbCyKL8y9hM7Exgaj3A/viewform?usp=dialog" target="_blank" rel="noopener noreferrer">不具合報告フォーム</a>
       </div>
-      <div class="footer-version">v1.1.5</div>
+      <div class="footer-version">v1.1.6</div>
     </div>
   </div>
   <div class="split-main">
@@ -993,51 +1027,101 @@ input[type="file"]{display:none;}
   </div>
   <div class="split-main">
    <div class="split-main-inner">
+    <div id="invite-note" class="invite-note" style="display:none;">
+      ルーム <b id="invite-room-id"></b> に招待されています。ハンドルネームとIME方式を確認して、入室してください。<br>
+      <button type="button" class="link-btn" onclick="clearInvite()">招待を使わず、ルーム一覧から選ぶ</button>
+    </div>
     <section class="mcard">
       <h2 class="mcard-title">ハンドルネーム</h2>
       <input type="text" id="player-name-input" class="text-input" placeholder="例：タイピング太郎" maxlength="20">
     </section>
     <section class="mcard">
-      <h2 class="mcard-title">使用するIME方式</h2>
-      <p class="mcard-desc">自分が使用するIME方式を選択します（分からなければ「通常」で構いません）。参考情報であり、採点には影響しません。</p>
-      <fieldset class="radio-group" id="ime-rule-select">
+      <h2 class="mcard-title">使用するIME方式（参考）</h2>
+      <p class="mcard-desc">自分が使用するIME方式を選択します（分からなければ、どちらも「通常」で構いません）。参考情報であり、採点には影響しません。</p>
+      <h3 class="ime-axis-title" id="ime-method-title">変換のしかた</h3>
+      <fieldset class="radio-group ime-select" id="ime-method-select" aria-labelledby="ime-method-title">
+        <input type="radio" name="ime-method" id="ime-method-henkan" value="henkan" checked>
+        <label for="ime-method-henkan">
+          <span class="opt-title">通常の変換</span>
+          <span class="opt-desc">スペースキーなどで変換する</span>
+        </label>
+        <input type="radio" name="ime-method" id="ime-method-live" value="live">
+        <label for="ime-method-live">
+          <span class="opt-title">ライブ変換</span>
+          <span class="opt-desc">変換キーを押さず、入力に合わせた自動変換の機能を使う</span>
+        </label>
+        <input type="radio" name="ime-method" id="ime-method-direct" value="direct">
+        <label for="ime-method-direct">
+          <span class="opt-title">漢字直接入力</span>
+          <span class="opt-desc">T-codeなど、変換を使わずに漢字を直接入力できる方式を使う</span>
+        </label>
+      </fieldset>
+      <h3 class="ime-axis-title" id="ime-rule-title">変換学習・辞書登録</h3>
+      <fieldset class="radio-group ime-select" id="ime-rule-select" aria-labelledby="ime-rule-title">
         <input type="radio" name="ime-rule" id="ime-normal" value="normal" checked>
         <label for="ime-normal">
           <span class="opt-title">通常</span>
           <span class="opt-desc">変換学習または辞書登録を使う</span>
         </label>
-        <p class="ime-split-note">下の特別な条件に当てはまる方は、かわりにこれらの項目を選択してください。</p>
         <input type="radio" name="ime-rule" id="ime-mainichi" value="mainichi">
         <label for="ime-mainichi">
           <span class="opt-title">変換学習・辞書登録なし</span>
-          <span class="opt-desc">学習機能の一切をOFFにし、デフォルトのIMEのみを使う場合に選択</span>
+          <span class="opt-desc">学習機能の一切をOFFにし、デフォルトのIMEのみを使う（毎パソ式）</span>
         </label>
         <input type="radio" name="ime-rule" id="ime-warpro" value="warpro">
         <label for="ime-warpro">
           <span class="opt-title">短縮辞書登録あり</span>
-          <span class="opt-desc">「じか」→「時間」など、入力文字数を超える辞書登録を使う場合に選択</span>
-        </label>
-        <input type="radio" name="ime-rule" id="ime-kanjichoku" value="kanjichoku">
-        <label for="ime-kanjichoku">
-          <span class="opt-title">漢字直接入力</span>
-          <span class="opt-desc">T-codeなど、変換を使わずに漢字を直接入力できる方式を使う場合に選択</span>
+          <span class="opt-desc">「じか」→「時間」など、入力文字数を超える辞書登録を使う</span>
         </label>
       </fieldset>
     </section>
     <div id="name-err" class="err-msg">ハンドルネームを入力してください</div>
-    <!-- 他の設定画面と同じく「戻る」を左、主アクションを右に置く（主アクションはここだけ2つ） -->
     <div class="action-row">
       <button class="btn-back" onclick="showScreen('menu-screen')">戻る</button>
-      <div class="btn-pair action-pair">
-        <button class="btn-primary" onclick="goToHostOrJoin('host')">ルームを作る</button>
-        <button class="btn-primary" onclick="goToHostOrJoin('join')">ルームに入る</button>
-      </div>
+      <!-- 招待リンクで開いたときは「ルーム XXXXX に入る」になる（updateInviteUI） -->
+      <button class="btn-primary" id="name-next-btn" onclick="submitPlayerName()">次へ</button>
     </div>
    </div>
   </div>
 </div>
 
-<!-- ④ホスト：対戦形式（個人戦／団体戦）の選択 -->
+<!-- ④ルーム一覧（ルームに入る・作るの分かれ目） -->
+<div id="room-list-screen" class="screen split">
+  <div class="split-brand">
+    <h1 class="brand-title">JIKAGAMI</h1>
+    <p class="brand-sub">実用タイピング競技・採点用ツール『字鏡』</p>
+    <div class="brand-screen">ルーム一覧</div>
+    <div class="brand-steps-wrap" aria-label="進み具合"></div>
+  </div>
+  <div class="split-main">
+   <div class="split-main-inner">
+    <div id="room-list-notice" class="notice-msg" style="display:none;"></div>
+    <section class="mcard">
+      <h2 class="mcard-title">開いているルーム</h2>
+      <div class="room-list" id="room-list" aria-live="polite"></div>
+    </section>
+    <div id="join-err" class="err-msg"></div>
+    <section class="mcard">
+      <h2 class="mcard-title">ルームIDで入る</h2>
+      <p class="mcard-desc">一覧に出ていないルームには、ホストから聞いたルームIDで入ります。</p>
+      <div class="room-id-entry">
+        <input type="text" id="room-id-input" class="text-input" placeholder="例：AB12C" maxlength="5"
+          autocomplete="off" aria-label="ルームID">
+        <button class="btn-primary" onclick="joinRoomById()">入室</button>
+      </div>
+    </section>
+   </div>
+   <!-- ルームが増えても「ルームを作る」が隠れないよう、画面下部に固定する -->
+   <div class="sticky-actions">
+    <div class="action-row">
+      <button class="btn-back" onclick="showScreen('multi-name-screen')">戻る</button>
+      <button class="btn-primary" onclick="openRoomSetup()">ルームを作る</button>
+    </div>
+   </div>
+  </div>
+</div>
+
+<!-- ⑤ホスト：対戦形式（個人戦／団体戦）と公開設定 -->
 <div id="multi-mode-screen" class="screen split">
   <div class="split-brand">
     <h1 class="brand-title">JIKAGAMI</h1>
@@ -1048,6 +1132,11 @@ input[type="file"]{display:none;}
   <div class="split-main">
    <div class="split-main-inner">
     <section class="mcard">
+      <h2 class="mcard-title">ルーム名</h2>
+      <input type="text" id="room-name-input" class="text-input" maxlength="30" autocomplete="off" aria-label="ルーム名">
+      <p class="form-note">空欄のままでも作成できます。</p>
+    </section>
+    <section class="mcard">
       <h2 class="mcard-title">対戦形式</h2>
       <p class="mcard-desc">個人戦では参加者ひとりずつの順位を表示します。団体戦ではチームを作り、結果画面にチームごとの合計得点も表示されます。</p>
       <fieldset class="radio-group" id="room-mode-select">
@@ -1057,8 +1146,23 @@ input[type="file"]{display:none;}
         <label for="room-mode-team">団体戦（チームに分かれて合計得点を競う）</label>
       </fieldset>
     </section>
+    <section class="mcard">
+      <h2 class="mcard-title">ルームの公開</h2>
+      <fieldset class="radio-group ime-select" id="room-visibility-select">
+        <input type="radio" name="room-visibility" id="room-vis-public" value="public" checked>
+        <label for="room-vis-public">
+          <span class="opt-title">ルーム一覧に出す</span>
+          <span class="opt-desc">一覧を見た人なら、だれでも入室できる</span>
+        </label>
+        <input type="radio" name="room-visibility" id="room-vis-private" value="private">
+        <label for="room-vis-private">
+          <span class="opt-title">ルーム一覧に出さない</span>
+          <span class="opt-desc">ルームIDか招待リンクを知っている人だけが入室できる</span>
+        </label>
+      </fieldset>
+    </section>
     <div class="action-row">
-      <button class="btn-back" onclick="showScreen('multi-name-screen')">戻る</button>
+      <button class="btn-back" onclick="showRoomList()">戻る</button>
       <!-- 個人戦はこの場でルームを作成し、団体戦はチーム設定へ進む。
            押した結果が分かるよう、ラベルは選択中の形式に合わせて切り替える（room-mode-select の change） -->
       <button class="btn-primary" id="mode-next-btn" onclick="goFromModeSelect()">ルームを作成</button>
@@ -1100,31 +1204,6 @@ input[type="file"]{display:none;}
   </div>
 </div>
 
-<!-- ⑤参加者：ルームID入力 -->
-<div id="join-screen" class="screen split">
-  <div class="split-brand">
-    <h1 class="brand-title">JIKAGAMI</h1>
-    <p class="brand-sub">実用タイピング競技・採点用ツール『字鏡』</p>
-    <div class="brand-screen">ルームに入る</div>
-    <div class="brand-steps-wrap" aria-label="進み具合"></div>
-  </div>
-  <div class="split-main">
-   <div class="split-main-inner">
-    <section class="mcard">
-      <h2 class="mcard-title">ルームID</h2>
-      <p class="form-note" style="margin-top:0;margin-bottom:8px;">ホストに確認してください</p>
-      <input type="text" id="room-id-input" class="text-input" placeholder="例：AB12C" maxlength="5"
-        style="text-transform:uppercase;font-size:24px;letter-spacing:.15em;text-align:center;">
-    </section>
-    <div id="join-err" class="err-msg"></div>
-    <div class="action-row">
-      <button class="btn-back" onclick="showScreen('multi-name-screen')">戻る</button>
-      <button class="btn-primary" onclick="joinRoom()">入室する</button>
-    </div>
-   </div>
-  </div>
-</div>
-
 <!-- ⑥ロビー（ホスト・参加者共通） -->
 <div id="lobby-screen" class="screen split">
   <div class="split-brand">
@@ -1138,12 +1217,14 @@ input[type="file"]{display:none;}
     <!-- ルームIDは「参加者」ボックスの直上に配置し、共有すべき情報だと分かるよう説明文を添える。
          説明文はホスト／参加者で出し分ける（renderLobby） -->
     <section class="mcard room-id-card">
+      <div class="room-name-value name-text" id="lobby-room-name"></div>
       <div class="room-id-label">ルームID</div>
       <div class="room-id-row">
         <div class="room-id-value" id="lobby-room-id">-----</div>
-        <button type="button" class="room-id-copy" id="room-id-copy-btn" onclick="copyRoomId()">コピー</button>
+        <button type="button" class="room-id-copy" onclick="copyRoomId(this)">IDをコピー</button>
+        <button type="button" class="room-id-copy" onclick="copyInviteLink(this)">招待リンクをコピー</button>
       </div>
-      <p class="room-id-hint" id="room-id-hint">ルームIDを参加者に共有してください</p>
+      <p class="room-id-hint" id="room-id-hint">招待リンクかルームIDを、参加者に共有してください</p>
     </section>
     <section class="mcard">
       <h2 class="mcard-title">参加者</h2>
@@ -1160,12 +1241,12 @@ input[type="file"]{display:none;}
     <!-- ホストが抜けるとゲームを開始できなくなるため、その旨をはっきり伝える -->
     <div id="host-gone-alert" class="host-gone-alert" style="display:none;">
       ホストが退出したため、このルームでは新しいゲームを開始できません。<br>
-      続けてプレイする場合は、いったんメニューに戻って新しいルームを作成してください。
+      続けてプレイする場合は、「退出する」からルーム一覧に戻り、新しいルームを作るか、ほかのルームに入ってください。
     </div>
     <!-- 自分の接続が切れた場合。画面は残るが送信は一切できないため、その旨をはっきり伝える -->
     <div id="lobby-conn-lost" class="host-gone-alert" style="display:none;">
       サーバーとの接続が切れました。チャットの送信やゲームの開始はできません。<br>
-      「退出する」からメニューに戻り、ルームに入り直してください。
+      「退出する」からルーム一覧に戻り、入り直してください。
     </div>
     <!-- チーム選択：団体戦のときだけ表示。選択内容は「参加者」一覧にも反映される -->
     <section class="mcard" id="team-select-card" style="display:none;">
@@ -1509,6 +1590,7 @@ let minuteRows=[];        // 結果表示用に採点済みの行（renderMinute
 let ws=null;
 let playerName='';
 let currentRoomId='';
+let inviteRoomId=null;    // 招待リンク（?room=XXXXX）で開いたときのルームID
 let myPlayerId=null;      // サーバーが割り当てた自分の識別子（同名プレイヤーの区別用）
 let isHost=false;
 let isReady=false;
@@ -1520,7 +1602,8 @@ let soloSelectedRule='warpro'; // ソロ時のデフォルト採点方式
 let soloSelectedDuration=600;  // ソロ時のプレイ時間（秒）
 let hostSelectedDuration=600;  // ホスト設定中のプレイ時間（秒）
 let multiDuration=600;         // マルチ時にサーバーから受信したプレイ時間
-let playerImeRule='normal';    // マルチ時の自己申告IMEレギュレーション
+let playerImeRule='normal';    // マルチ時の自己申告IME方式：変換学習・辞書登録の条件
+let playerImeMethod='henkan';  // 同：変換のしかた
 // 団体戦。ホスト設定中の値（hostSelected*）と、サーバーから受信した確定値（multi*）を分ける。
 // multiTeams は ROOM_STATE と GAME_START の両方で更新され、リザルトの集計にも使う。
 let hostSelectedMode='individual'; // ホストが選んだ対戦形式（'individual' | 'team'）
@@ -1556,11 +1639,13 @@ function showScreen(id){
 // マルチの最初の画面ではまだホストか参加者か決まっていないため共通の流れを出す。
 function brandStepsFor(screenId){
   const NAME={label:'ハンドルネームとIME方式', screen:'multi-name-screen',
-    hint:'入力したら、ルームを作るか、ルームに入るかを選びます'};
+    hint:inviteRoomId ? '確認したら、招待されたルームに入ります' : '入力したら「次へ」を押します'};
+  const ROOM_LIST={label:'ルームを選ぶ／作る', screen:'room-list-screen', hint:'一覧から入るか、「ルームを作る」を押します'};
   const PLAY_RESULT={label:'プレイ・結果'};
   const hostSteps=team=>[
     NAME,
-    {label:'対戦形式を選ぶ', screen:'multi-mode-screen', hint:'個人戦か団体戦かを選びます'},
+    ROOM_LIST,
+    {label:'ルームを設定', screen:'multi-mode-screen', hint:'ルーム名・対戦形式・公開するかを決めます'},
     team && {label:'チームを設定', screen:'team-setup-screen', hint:'チームの数と名前を決めます'},
     {label:'ロビーで課題文を選んで開始', screen:'lobby-screen',
       hint:(lastRoomState && lastRoomState.textName)
@@ -1570,7 +1655,7 @@ function brandStepsFor(screenId){
   ].filter(Boolean);
   const guestSteps=()=>[
     NAME,
-    {label:'ルームIDを入力', screen:'join-screen', hint:'ホストから伝えられたルームIDを入力します'},
+    ROOM_LIST,
     {label:'スタンバイして開始を待つ', screen:'lobby-screen',
       hint:isReady ? 'ホストがゲームを開始するのを待っています' : '準備ができたら「スタンバイする」を押します'},
     PLAY_RESULT,
@@ -1580,12 +1665,11 @@ function brandStepsFor(screenId){
       return [{label:'課題文と設定を選ぶ', screen:screenId, hint:'課題文を選んで「プレイを開始する」を押します'},
               {label:'プレイ'}, {label:'結果を確認'}];
     case 'multi-name-screen':
-      return [NAME, {label:'ルームを作る／ルームに入る'}, {label:'ロビーで準備'}, PLAY_RESULT];
+    case 'room-list-screen':
+      return [NAME, ROOM_LIST, {label:'ロビーで準備'}, PLAY_RESULT];
     case 'multi-mode-screen':
     case 'team-setup-screen':
       return hostSteps(hostSelectedMode==='team');
-    case 'join-screen':
-      return guestSteps();
     case 'lobby-screen':
       return isHost ? hostSteps(multiMode==='team') : guestSteps();
     default:
@@ -1705,18 +1789,31 @@ function soloCountdownStart(){
 // =====================================================================
 // マルチプレイ：ハンドルネーム → ホスト/参加
 // =====================================================================
-// IMEレギュレーション選択
+// IME方式の選択（2つの軸は独立で、どの組み合わせも選べる）
 document.getElementById('ime-rule-select').addEventListener('change',e=>{
   if(e.target.name==='ime-rule') playerImeRule=e.target.value;
+});
+document.getElementById('ime-method-select').addEventListener('change',e=>{
+  if(e.target.name==='ime-method') playerImeMethod=e.target.value;
 });
 
 // ハンドルネームとIME方式は、次回以降も同じ内容で遊ぶことがほとんどなので、
 // ブラウザに保存して次回の入力欄に復元する（この端末・このブラウザ内のみ。サーバーには送らない）。
 // プライベートブラウズなどで保存領域が使えない場合は、保存・復元せずに通常どおり動く。
 const PLAYER_PREFS_KEY='jikagami.playerPrefs';
+// このブラウザを表す乱数。ホストに退出させられたルームへの入り直しを断るためだけに使う
+// （個人の情報は含まず、サーバーもルームがある間しか覚えない）。
+const CLIENT_KEY=(()=>{
+  const make=()=>Math.random().toString(36).slice(2)+Date.now().toString(36);
+  try{
+    let k=localStorage.getItem('jikagami.clientKey');
+    if(!k){ k=make(); localStorage.setItem('jikagami.clientKey',k); }
+    return k;
+  }catch(e){ return make(); }
+})();
 function savePlayerPrefs(){
   try{
-    localStorage.setItem(PLAYER_PREFS_KEY, JSON.stringify({ name:playerName, imeRule:playerImeRule }));
+    localStorage.setItem(PLAYER_PREFS_KEY, JSON.stringify({ name:playerName, imeRule:playerImeRule, imeMethod:playerImeMethod }));
   }catch(e){ /* 保存できなくても動作には影響しない */ }
 }
 (function restorePlayerPrefs(){
@@ -1725,8 +1822,15 @@ function savePlayerPrefs(){
   if(!prefs || typeof prefs!=='object') return;
   if(typeof prefs.name==='string') document.getElementById('player-name-input').value=prefs.name.slice(0,20);
   // 保存値は書き換えられている可能性もあるため、既知の選択肢と一致する場合だけ復元する
-  const radio=[...document.querySelectorAll('#ime-rule-select input[name="ime-rule"]')].find(r=>r.value===prefs.imeRule);
-  if(radio){ radio.checked=true; playerImeRule=radio.value; }
+  // v1.1.5 までは「漢字直接入力」も imeRule の1つだったので、変換のしかたの側へ読み替える
+  if(prefs.imeRule==='kanjichoku'){ prefs.imeRule='normal'; prefs.imeMethod='direct'; }
+  const pick=(name,value)=>{
+    const radio=[...document.querySelectorAll('input[name="'+name+'"]')].find(r=>r.value===value);
+    if(radio) radio.checked=true;
+    return radio ? radio.value : null;
+  };
+  playerImeRule=pick('ime-rule',prefs.imeRule)||playerImeRule;
+  playerImeMethod=pick('ime-method',prefs.imeMethod)||playerImeMethod;
 })();
 
 // 入力欄やエラー文を左右に揺らして、エラーに気づかせる。
@@ -1745,18 +1849,113 @@ function showErrorMsg(el,msg,field){
   shakeField(field||el);
 }
 
-function goToHostOrJoin(mode){
+// ハンドルネームの確定。招待リンクで開いた人はそのルームへ、それ以外はルーム一覧へ進む。
+function submitPlayerName(){
   const name=document.getElementById('player-name-input').value.trim();
   const errEl=document.getElementById('name-err');
   if(!name){ showErrorMsg(errEl,'ハンドルネームを入力してください',document.getElementById('player-name-input')); return; }
   errEl.classList.remove('show');
   playerName=name;
   savePlayerPrefs();
-  connectWS(()=>{
-    // ホストは対戦形式（個人戦／団体戦）の選択を挟んでから課題文設定に進む
-    if(mode==='host') showScreen('multi-mode-screen');
-    else showScreen('join-screen');
-  });
+  if(inviteRoomId){
+    // 入れなかったとき（ルームがない・対戦中など）は、ERROR を受けてルーム一覧に移る
+    const rid=inviteRoomId;
+    connectWS(()=>joinRoom(rid));
+  } else {
+    connectWS(()=>showRoomList());
+  }
+}
+
+// =====================================================================
+// マルチプレイ：招待リンク
+// =====================================================================
+// 招待リンクは「トップページのURL＋?room=ルームID」。開くと、ハンドルネーム画面から始まる。
+(function readInviteFromUrl(){
+  const rid=(new URLSearchParams(location.search).get('room')||'').trim().toUpperCase();
+  if(!/^[A-Z0-9]{1,5}$/.test(rid)) return;
+  inviteRoomId=rid;
+  updateInviteUI();
+  showScreen('multi-name-screen');
+})();
+function updateInviteUI(){
+  document.getElementById('invite-note').style.display=inviteRoomId?'block':'none';
+  document.getElementById('invite-room-id').textContent=inviteRoomId||'';
+  document.getElementById('name-next-btn').textContent=inviteRoomId ? `ルーム ${inviteRoomId} に入る` : '次へ';
+}
+// 招待を使い終えた（入室した・使わないと決めた）ら、再読み込みで同じ招待が出ないようURLからも消す
+function clearInvite(){
+  if(!inviteRoomId) return;
+  inviteRoomId=null;
+  history.replaceState(null,'',location.pathname);
+  updateInviteUI();
+  updateBrandSteps();
+}
+
+// =====================================================================
+// マルチプレイ：ルーム一覧
+// =====================================================================
+// 一覧の画面を開き、サーバーに一覧を求める。以後の変化は ROOM_LIST で届く。
+// notice は、退出させられたときなどに一覧の上へ出す知らせ。
+function showRoomList(notice){
+  const noticeEl=document.getElementById('room-list-notice');
+  noticeEl.textContent=notice||'';
+  noticeEl.style.display=notice?'block':'none';
+  document.getElementById('join-err').classList.remove('show');
+  document.getElementById('room-id-input').classList.remove('shake'); // 揺れの途中で画面が替わった名残
+  renderRoomList(null);
+  showScreen('room-list-screen');
+  connectWS(()=>sendWS({ type:'WATCH_ROOMS' }));
+}
+
+// ルームを作る画面を開く。ルーム名を空欄にしたときの名前を、入力欄に薄く見せておく
+function openRoomSetup(){
+  document.getElementById('room-name-input').placeholder=playerName+'のルーム';
+  showScreen('multi-mode-screen');
+}
+
+// rooms が null のあいだは読み込み中（または接続できていない）
+function renderRoomList(rooms){
+  const list=document.getElementById('room-list');
+  list.innerHTML='';
+  if(!rooms || rooms.length===0){
+    const p=document.createElement('p');
+    p.className='room-list-empty';
+    p.textContent=rooms ? '今は開いているルームがありません。「ルームを作る」から始められます。' : '読み込み中…';
+    list.appendChild(p);
+    return;
+  }
+  for(const r of rooms){
+    const row=document.createElement('div');
+    row.className='room-row';
+    const main=document.createElement('div');
+    main.className='room-row-main';
+    const nameRow=document.createElement('div');
+    nameRow.className='room-row-name';
+    const name=document.createElement('span');
+    name.className='name-text';
+    name.textContent=r.name;
+    name.title=name.textContent;
+    const badge=document.createElement('span');
+    badge.className='player-badge '+(r.playing?'badge-notready':'badge-ready');
+    badge.textContent=r.playing?'対戦中':'待機中';
+    nameRow.append(name,badge);
+    const info=document.createElement('div');
+    info.className='room-row-info';
+    // ホスト名は、ルーム名から分からないときだけ添える
+    const hostInfo=(r.name===r.hostName+'のルーム') ? [] : ['ホスト：'+r.hostName];
+    info.textContent=[...hostInfo, r.playerCount+'人', r.mode==='team'?'団体戦':'個人戦',
+      RULE_LABELS[r.defaultRule]||r.defaultRule, (r.duration/60)+'分'].join('・');
+    main.append(nameRow,info);
+    const btn=document.createElement('button');
+    btn.className='btn-primary';
+    btn.textContent='入る';
+    btn.setAttribute('aria-label',name.textContent+'に入る');
+    // 対戦中は途中から入れない。終わると一覧が更新され、押せるようになる
+    btn.disabled=r.playing;
+    btn.onclick=()=>joinRoom(r.roomId);
+    row.append(main,btn);
+    list.appendChild(row);
+  }
 }
 
 // =====================================================================
@@ -1851,11 +2050,11 @@ function connectWS(callback){
   sock.onmessage=e=>{ if(ws===sock) handleServerMsg(JSON.parse(e.data)); };
   // 途中で切れた場合は close 側で案内するので、ここでは最初の接続に失敗したときだけ知らせる。
   // ダイアログ（alert）ではなく、いま開いている画面のエラー欄に出す
-  // （接続を試みるのはハンドルネーム画面なので、通常はそこに表示される）。
+  // （接続を試みるのはハンドルネーム画面とルーム一覧なので、通常はそのどちらかに表示される）。
   sock.onerror=()=>{
     if(ws!==sock || opened) return;
     const active=document.querySelector('.screen.active');
-    const errId={'join-screen':'join-err','lobby-screen':'lobby-err'}[active && active.id] || 'name-err';
+    const errId={'room-list-screen':'join-err','lobby-screen':'lobby-err'}[active && active.id] || 'name-err';
     const el=document.getElementById(errId);
     showErrorMsg(el,'サーバーへの接続に失敗しました。時間をおいて、もう一度お試しください。');
   };
@@ -1894,7 +2093,7 @@ function handleConnectionLost(){
   // ルームに入る前の画面で切れた場合、次の操作が必ず失敗するので最初の画面へ戻す。
   // 理由はダイアログ（alert）ではなく、戻った先の画面のエラー欄に出す
   const active=document.querySelector('.screen.active');
-  if(active && ['multi-mode-screen','team-setup-screen','join-screen'].includes(active.id)){
+  if(active && ['multi-mode-screen','team-setup-screen','room-list-screen'].includes(active.id)){
     showScreen('multi-name-screen');
     const el=document.getElementById('name-err');
     showErrorMsg(el,'サーバーとの接続が切れました。もう一度やり直してください。');
@@ -1985,8 +2184,12 @@ function createRoom(){
   multiDefaultRule=hostSelectedRule;
   sendWS({
     type:'CREATE_ROOM',
+    clientKey:CLIENT_KEY,
+    roomName:document.getElementById('room-name-input').value, // 空欄ならサーバーが「〇〇のルーム」を付ける
+    isPublic:document.getElementById('room-vis-public').checked,
     name:playerName,
     imeRule:playerImeRule,
+    imeMethod:playerImeMethod,
     mode:hostSelectedMode,
     teams:hostSelectedMode==='team' ? buildTeamsPayload() : null
   });
@@ -2001,19 +2204,26 @@ function requestRematch(){
 // =====================================================================
 // マルチプレイ：参加者
 // =====================================================================
-function joinRoom(){
-  const rid=document.getElementById('room-id-input').value.trim().toUpperCase();
-  if(!rid){ showJoinErr('ルームIDを入力してください'); return; }
+// ルームに入る（一覧の「入る」・ルームID・招待リンクの共通処理）
+let joinedById=false; // ルームIDの入力欄から入ろうとしたか（エラーのとき揺らす場所を決める）
+function joinRoom(rid, byId){
   isHost=false;
-  sendWS({ type:'JOIN_ROOM', roomId:rid, name:playerName, imeRule:playerImeRule });
+  joinedById=!!byId;
+  document.getElementById('join-err').classList.remove('show');
+  sendWS({ type:'JOIN_ROOM', roomId:rid, clientKey:CLIENT_KEY, name:playerName, imeRule:playerImeRule, imeMethod:playerImeMethod });
+}
+function joinRoomById(){
+  const rid=document.getElementById('room-id-input').value.trim().toUpperCase();
+  if(!rid){ joinedById=true; showJoinErr('ルームIDを入力してください'); return; }
+  joinRoom(rid,true);
 }
 // ルームIDの入力欄でEnterを押したら入室する（IMEの変換確定のEnterは除く）
 document.getElementById('room-id-input').addEventListener('keydown',e=>{
-  if(e.key==='Enter' && !e.isComposing){ e.preventDefault(); joinRoom(); }
+  if(e.key==='Enter' && !e.isComposing){ e.preventDefault(); joinRoomById(); }
 });
-// ルームIDの誤り（未入力・存在しない部屋など）なので、ルームIDの入力欄を揺らす
+// 入室できなかった理由を出す。ルームIDを打って入ろうとしたときは、その入力欄を揺らす
 function showJoinErr(msg){
-  showErrorMsg(document.getElementById('join-err'),msg,document.getElementById('room-id-input'));
+  showErrorMsg(document.getElementById('join-err'),msg,joinedById?document.getElementById('room-id-input'):null);
 }
 
 // =====================================================================
@@ -2190,23 +2400,22 @@ function selectTeam(teamId){
   renderTeamChoices(); // 応答を待たず即座に見た目へ反映（直後のROOM_STATEで確定する）
 }
 
-// ルームIDをクリップボードへコピーする。
+// ルームID・招待リンクをクリップボードへコピーする。
 // Clipboard API は https か localhost でしか使えないため、使えない環境では
 // 一時的なtextareaを選択してコピーする旧来の方法で代替する。
-let roomIdCopyTimer=null;
-function copyRoomId(){
-  const id=document.getElementById('lobby-room-id').textContent.trim();
-  if(!id || /^-+$/.test(id)) return; // 入室処理中（未確定）はコピーしない
+function copyRoomId(btn){ if(currentRoomId) copyText(currentRoomId,btn); }
+function copyInviteLink(btn){ if(currentRoomId) copyText(location.origin+'/?room='+currentRoomId,btn); }
+function copyText(text,btn){
+  if(!btn.dataset.label) btn.dataset.label=btn.textContent; // 元のラベル（連打しても失わないよう最初だけ控える）
   const done=ok=>{
-    const btn=document.getElementById('room-id-copy-btn');
     btn.textContent = ok ? 'コピーしました' : 'コピーできません';
     btn.classList.toggle('copied', ok);
-    clearTimeout(roomIdCopyTimer);
-    roomIdCopyTimer=setTimeout(()=>{ btn.textContent='コピー'; btn.classList.remove('copied'); },2000);
+    clearTimeout(btn.copyTimer);
+    btn.copyTimer=setTimeout(()=>{ btn.textContent=btn.dataset.label; btn.classList.remove('copied'); },2000);
   };
   const fallback=()=>{
     const ta=document.createElement('textarea');
-    ta.value=id; ta.setAttribute('readonly','');
+    ta.value=text; ta.setAttribute('readonly','');
     ta.style.cssText='position:fixed;top:0;left:0;opacity:0;';
     document.body.appendChild(ta);
     ta.select();
@@ -2216,7 +2425,7 @@ function copyRoomId(){
     done(ok);
   };
   if(navigator.clipboard && window.isSecureContext){
-    navigator.clipboard.writeText(id).then(()=>done(true), fallback);
+    navigator.clipboard.writeText(text).then(()=>done(true), fallback);
   } else {
     fallback();
   }
@@ -2231,6 +2440,7 @@ function renderRoomSettings(state){
   if(state.defaultRule) rows.push(['採点方式', RULE_LABELS[state.defaultRule]||state.defaultRule]);
   const isTeam=(state.mode==='team' && state.teams);
   rows.push(['対戦形式', isTeam ? '団体戦' : '個人戦']);
+  rows.push(['公開', state.isPublic ? 'ルーム一覧に出す' : 'ルーム一覧に出さない']);
   const dl=document.getElementById('lobby-room-settings');
   dl.innerHTML='';
   for(const [k,v,pending] of rows){
@@ -2254,6 +2464,8 @@ function renderRoomSettings(state){
 
 function renderLobby(state){
   document.getElementById('lobby-room-id').textContent=state.roomId;
+  const roomNameEl=document.getElementById('lobby-room-name');
+  roomNameEl.textContent=state.name||''; roomNameEl.title=roomNameEl.textContent;
   // 対戦形式・チーム構成はホストが決めるため、参加者はROOM_STATEで初めて知る
   if(state.mode) multiMode=state.mode;
   if(state.teams) multiTeams=state.teams;
@@ -2270,8 +2482,8 @@ function renderLobby(state){
     // ルームIDの説明文。参加者に「共有してください」と出すと、自分が何かすべきなのかと
     // 迷わせるため、参加者には「誘う場合に伝える」ものだと案内する
     document.getElementById('room-id-hint').textContent = isHost
-      ? 'ルームIDを参加者に共有してください'
-      : 'ほかの人を誘うときは、このルームIDを伝えてください';
+      ? '招待リンクかルームIDを、参加者に共有してください'
+      : 'ほかの人を誘うときは、招待リンクかルームIDを伝えてください';
   }
   // 「未選択」の案内文がホスト／参加者で異なるため、isHost の確定後に描画する
   renderRoomSettings(state);
@@ -2321,7 +2533,7 @@ function renderLobby(state){
     if(p.imeRule){
       const imeTag=document.createElement('span');
       imeTag.className='ime-tag';
-      imeTag.textContent='IME：'+(IME_LABELS[p.imeRule]||'—');
+      imeTag.textContent='IME：'+imeLabel(p);
       leftWrap.appendChild(imeTag);
     }
     // ロビーに戻っていない人は次のゲームの対象外なので、その状態を示す
@@ -2336,8 +2548,24 @@ function renderLobby(state){
     badge.textContent=p.ready?'スタンバイ済':'未スタンバイ';
     if(p.isHost){ badge.className='player-badge badge-host'; badge.textContent='ホスト'; }
     row.appendChild(leftWrap); row.appendChild(badge);
+    // ホストは参加者を退出させられる。対戦中の人は、入力を打ち切らないよう対象外（サーバー側でも断る）
+    const inGame=(state.gameState==='playing' && p.inLobby===false);
+    if(isHost && !p.isHost && p.connected!==false && !inGame){
+      const kick=document.createElement('button');
+      kick.type='button';
+      kick.className='kick-btn';
+      kick.textContent='退出させる';
+      kick.setAttribute('aria-label',p.name+'を退出させる');
+      kick.onclick=()=>kickPlayer(p);
+      row.appendChild(kick);
+    }
     list.appendChild(row);
   }
+}
+
+function kickPlayer(p){
+  if(!confirm(`${p.name}さんを退出させますか？\nこの人は、このルームに入り直せなくなります。`)) return;
+  sendWS({ type:'KICK_PLAYER', playerId:p.id });
 }
 
 // =====================================================================
@@ -2345,6 +2573,17 @@ function renderLobby(state){
 // =====================================================================
 function handleServerMsg(msg){
   switch(msg.type){
+
+    case 'ROOM_LIST':
+      renderRoomList(msg.rooms);
+      break;
+
+    // ホストに退出させられた
+    case 'KICKED':
+      clearInterval(timerInterval); stopFlash();
+      clearInterval(countdownInterval);
+      leaveRoom('ホストの操作により、ルームから退出しました。');
+      break;
 
     case 'ROOM_CREATED':
       currentRoomId=msg.roomId;
@@ -2368,6 +2607,8 @@ function handleServerMsg(msg){
 
     case 'JOIN_OK':
       currentRoomId=msg.roomId;
+      clearInvite();
+      document.getElementById('room-id-input').value='';
       myPlayerId=msg.playerId||null;
       // 課題文名等の表示はこの直後に届くROOM_STATEで一括設定される
       document.getElementById('host-controls').style.display='none';
@@ -2408,10 +2649,18 @@ function handleServerMsg(msg){
       break;
 
     case 'ERROR':{
-      // join画面かロビー画面かで表示先を変える
+      // ルームに入る前か、ロビーかで表示先を変える
       const lobbyErr=document.getElementById('lobby-err');
       const active=document.querySelector('.screen.active');
-      if(active&&active.id==='join-screen'){
+      if(active&&active.id==='multi-name-screen'){
+        // 招待リンクで入れなかった。一覧に移り、対戦が終わってから入り直せるようIDを残す
+        const rid=inviteRoomId;
+        clearInvite();
+        showRoomList();
+        document.getElementById('room-id-input').value=rid||'';
+        joinedById=true;
+        showJoinErr(msg.message);
+      } else if(active&&active.id==='room-list-screen'){
         showJoinErr(msg.message);
       } else {
         showErrorMsg(lobbyErr,msg.message);
@@ -2899,7 +3148,12 @@ let myRound=null;
 let diffPlayerId=null;
 
 const RULE_LABELS={warpro:'ワープロ大会', mainichi:'毎日パソコン入力コンクール', intersteno:'Intersteno'};
-const IME_LABELS={normal:'通常', mainichi:'変換学習・辞書なし', warpro:'短縮辞書登録あり', kanjichoku:'漢字直接入力'};
+const IME_RULE_LABELS={mainichi:'変換学習・辞書なし', warpro:'短縮辞書登録あり'};
+const IME_METHOD_LABELS={live:'ライブ変換', direct:'漢字直接入力'};
+// タグの文面。標準から外れる項目だけを並べ、どちらも標準なら「通常」とする（例：ライブ変換＋短縮辞書登録あり）
+function imeLabel(p){
+  return [IME_METHOD_LABELS[p.imeMethod], IME_RULE_LABELS[p.imeRule]].filter(Boolean).join('＋')||'通常';
+}
 
 // 「終了」ボタンの確認ダイアログ。表示中もタイマーは止めない。
 function openEndConfirm(){
@@ -3261,7 +3515,7 @@ function renderRanking(results){
     }
     if(r.imeRule){
       const imeTag=document.createElement('span'); imeTag.className='ime-tag';
-      imeTag.textContent='IME：'+(IME_LABELS[r.imeRule]||'—');
+      imeTag.textContent='IME：'+imeLabel(r);
       nameWrap.appendChild(imeTag);
     }
     tdName.appendChild(nameWrap);
@@ -3344,7 +3598,8 @@ function resetTeamState(){
   showRankingDisconnected(false);
 }
 
-function leaveRoom(){
+// ルームを抜けてルーム一覧に戻る。notice は一覧の上に出す知らせ（省略可）
+function leaveRoom(notice){
   // WebSocket接続を切ることでサーバー側のルーム退出処理（close ハンドラ）を発火させる
   closeWS();
   showConnectionLost(false);
@@ -3354,7 +3609,7 @@ function leaveRoom(){
   document.getElementById('lobby-err').classList.remove('show');
   resetChatLog();
   resetTeamState();
-  showScreen('menu-screen');
+  showRoomList(notice);
 }
 
 function goHome(){

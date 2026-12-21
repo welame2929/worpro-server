@@ -11,7 +11,8 @@
 - `server.js`：HTTP サーバーと WebSocket サーバーを兼ねる。
   - 静的ファイルの配信：`/` は `public/index.html`、サブページは `SUB_PAGES`（`rules`・`updates`・`qa`）に列挙したものだけを配信する。画像は `public/` 直下のものに限る。
   - 課題文の配信：起動時に `public/texts/` の `.txt` を読み込んでメモリに保持し、`/api/texts`（一覧）と `/texts/<ファイル名>` で返す。課題文を追加したら、反映にはサーバーの再起動（＝再デプロイ）が要る。
-  - マルチプレイ：ルームはサーバーのメモリ上にだけある（DB なし）。メッセージの種類は `CREATE_ROOM`・`JOIN_ROOM`・`UPDATE_ROOM_SETTINGS`・`SET_READY`・`SET_TEAM`・`START_GAME`・`SUBMIT_RESULT`・`FINALIZE_RESULTS`・`RETURN_TO_LOBBY`・`CHAT_MESSAGE`。
+  - マルチプレイ：ルームはサーバーのメモリ上にだけある（DB なし）。メッセージの種類は `WATCH_ROOMS`・`CREATE_ROOM`・`JOIN_ROOM`・`UPDATE_ROOM_SETTINGS`・`SET_READY`・`SET_TEAM`・`KICK_PLAYER`・`START_GAME`・`SUBMIT_RESULT`・`FINALIZE_RESULTS`・`RETURN_TO_LOBBY`・`CHAT_MESSAGE`。
+  - ルーム一覧：公開（`isPublic`）でホストがいるルームだけを `ROOM_LIST` で配る。課題文名は、初見文のテーマが漏れるので一覧に含めない。招待リンクは `/?room=<ルームID>`。
 - `public/index.html`：画面・CSS・JavaScript をすべてこの 1 ファイルに持つ（約 3,800 行）。画面は `.screen` 要素の切り替え（`showScreen()`）で遷移する。
 - `public/rules.html`（ルール説明）・`public/qa.html`（Q&A）・`public/updates.html`（アップデート内容）：独立した静的ページ。
 - 環境変数はプログラムからは `PORT` しか読まない。秘密情報は扱わない。
@@ -66,7 +67,7 @@
 - `tools/joyo-kanji.txt`：上のチェックが使う常用漢字の一覧。
 
 ### バージョン表記
-- アップデートを出すときは、`index.html` のフッター（`footer-version`、現在 v1.1.5）と `public/updates.html` の更新履歴を合わせて更新する。
+- アップデートを出すときは、`index.html` のフッター（`footer-version`、現在 v1.1.6）と `public/updates.html` の更新履歴を合わせて更新する。
 
 ## 返答と記録
 - 本人への返答は日本語・常体（である調）。

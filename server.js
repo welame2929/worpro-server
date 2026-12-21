@@ -122,7 +122,51 @@ function genPlayerId() {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
+// ── ルーム一覧 ───────────────────────────────────────────────────
+// 一覧の画面を見ている接続。ルームに入ると外れる。
+const roomWatchers = new Set();
+let roomListTimer = null;
+let lastRoomListData = null; // 直近に配った内容（変わっていなければ送り直さない）
+
+// 一覧に出すのは「公開」で、ホストがいるルームだけ（ホスト不在では次のゲームを始められないため）。
+// 課題文名は、初見文のテーマが入室前に漏れるので含めない。
+function roomListMessage() {
+  const list = [];
+  for (const [roomId, room] of rooms) {
+    if (!room.isPublic || !room.hostWs) continue;
+    const host = room.players.get(room.hostWs);
+    if (!host) continue;
+    list.push({
+      roomId,
+      name: room.name,
+      hostName: host.name,
+      playerCount: [...room.players.values()].filter(p => p.connected !== false).length,
+      playing: room.gameState === 'playing', // 対戦中は入室できない
+      mode: room.mode,
+      defaultRule: room.defaultRule,
+      duration: room.duration,
+    });
+  }
+  return { type: 'ROOM_LIST', rooms: list };
+}
+
+// 一覧の変化を、見ている人へ配る。入退室やスタンバイのたびに呼ばれるので、短い間隔でまとめて1回にする。
+function scheduleRoomList() {
+  if (roomListTimer) return;
+  roomListTimer = setTimeout(() => {
+    roomListTimer = null;
+    const data = JSON.stringify(roomListMessage());
+    if (data === lastRoomListData) return;
+    lastRoomListData = data;
+    for (const ws of roomWatchers) {
+      if (ws.readyState === WebSocket.OPEN) ws.send(data);
+    }
+  }, 200);
+}
+
 function broadcast(room, msg) {
+  // ルームの状態が変わる箇所は必ず ROOM_STATE を配るので、一覧の更新もここで拾う
+  if (msg.type === 'ROOM_STATE') scheduleRoomList();
   const data = JSON.stringify(msg);
   for (const ws of room.players.keys()) {
     if (ws.readyState === WebSocket.OPEN) ws.send(data);
@@ -162,6 +206,29 @@ function sanitizeDuration(raw) {
   return (Number.isInteger(durationMin) && durationMin >= 1 && durationMin <= 10) ? durationMin * 60 : 600;
 }
 
+// IME方式（自己申告の参考情報）。変換学習・辞書登録の条件（imeRule）と、変換のしかた（imeMethod）の2軸で持つ。
+// 未指定・不正値は標準（normal・henkan）にする。
+const IME_RULES = ['normal', 'mainichi', 'warpro'];
+const IME_METHODS = ['henkan', 'live', 'direct'];
+function sanitizeIme(msg) {
+  // v1.1.5 までのページを開いたままの人は、漢字直接入力を imeRule で送ってくる
+  if (msg.imeRule === 'kanjichoku') return { imeRule: 'normal', imeMethod: 'direct' };
+  return {
+    imeRule: IME_RULES.includes(msg.imeRule) ? msg.imeRule : 'normal',
+    imeMethod: IME_METHODS.includes(msg.imeMethod) ? msg.imeMethod : 'henkan',
+  };
+}
+
+// ルーム名（ホストの自由入力）。空欄なら呼び出し側で「〇〇のルーム」を補う
+function sanitizeRoomName(raw) {
+  return (typeof raw === 'string') ? raw.replace(/[\r\n\t]/g, ' ').trim().slice(0, 30) : '';
+}
+
+// ブラウザごとの乱数。退出させた人の入り直しを断るためだけに使う（ほかの参加者には配らない）
+function sanitizeClientKey(raw) {
+  return (typeof raw === 'string' && raw.length > 0) ? raw.slice(0, 64) : null;
+}
+
 const RULE_ALLOWED = ['warpro', 'mainichi', 'intersteno'];
 function sanitizeRule(raw) {
   return RULE_ALLOWED.includes(raw) ? raw : 'warpro';
@@ -173,14 +240,14 @@ function roomState(room, roomId) {
     // id を含めるのは、クライアントが「一覧のどれが自分か」を確実に判定するため。
     // 名前は重複しうるので、自分の状態を各自が正しく検知するのに必要になる。
     // inLobby はロビーに戻った人／まだリザルトを見ている人の区別に使う。
-    players.push({ id: p.id, name: p.name, imeRule: p.imeRule, ready: p.ready,
+    players.push({ id: p.id, name: p.name, imeRule: p.imeRule, imeMethod: p.imeMethod, ready: p.ready,
                    isHost: ws === room.hostWs, teamId: p.teamId,
                    inLobby: p.inLobby !== false, connected: p.connected !== false });
   }
   return { type: 'ROOM_STATE', roomId, players, gameState: room.gameState,
            textName: room.textName, serverName: room.serverName || null,
            duration: room.duration, defaultRule: room.defaultRule,
-           mode: room.mode, teams: room.teams,
+           name: room.name, mode: room.mode, teams: room.teams, isPublic: room.isPublic,
            // ホストが離脱するとルームは新しいゲームを開始できなくなる。
            // ロビー側で警告を出せるよう、ホストの在室状況を伝える。
            hostPresent: !!room.hostWs };
@@ -200,6 +267,7 @@ function buildResults(room) {
       id: p.id,
       name: p.name,
       imeRule: p.imeRule,
+      imeMethod: p.imeMethod,
       teamId: p.teamId,
       // ホスト権は元ホストの切断時に委譲されるため、リザルト側でも都度伝える
       // （締め切りボタンを出す相手を、その時点のホストに追従させるため）
@@ -239,6 +307,14 @@ wss.on('connection', (ws) => {
   ws.on('pong', () => { ws.isAlive = true; });
 
   let currentRoomId = null;
+  // すでにルームにいるか。ボタンの連打などで二重に作成・入室すると、
+  // 前のルームに所属が残り、誰もいないのに消えないルームが一覧に出続けるため、受け付けない。
+  const isInRoom = () => {
+    const room = rooms.get(currentRoomId);
+    return !!room && room.players.has(ws);
+  };
+  // ホストに退出させられたとき、所属を外す（currentRoomId はこの接続の中にしかないため）
+  ws.forgetRoom = () => { currentRoomId = null; };
 
   ws.on('message', (raw) => {
     let msg;
@@ -256,16 +332,22 @@ wss.on('connection', (ws) => {
 
     switch (msg.type) {
 
+      // ── ルーム一覧を見る ─────────────────────────────────────
+      // 今の一覧をすぐ返し、以後はルームに入るまで変化を配る
+      case 'WATCH_ROOMS': {
+        if (isInRoom()) return;
+        roomWatchers.add(ws);
+        lastRoomListData = null; // 今返す内容と前回配った内容が違うことがあるので、次の変化は必ず配る
+        ws.send(JSON.stringify(roomListMessage()));
+        break;
+      }
+
       // ── ルーム作成 ───────────────────────────────────────────
       case 'CREATE_ROOM': {
+        if (isInRoom()) return;
+        roomWatchers.delete(ws);
         const roomId = genRoomId();
-        // IMEレギュレーションは3種のみ許可、未指定・不正値は normal にフォールバック
-        const IME_ALLOWED = ['normal','mainichi','warpro','kanjichoku'];
-        let imeRule = 'normal';
-        if (msg.imeRule != null) {
-          if (IME_ALLOWED.includes(msg.imeRule)) imeRule = msg.imeRule;
-          else console.warn(`[CREATE_ROOM] Invalid imeRule '${msg.imeRule}' from ${msg.name}, falling back to 'normal'`);
-        }
+        const { imeRule, imeMethod } = sanitizeIme(msg);
         // 団体戦はチーム名リストが正しく揃っている場合のみ成立させ、
         // 不正な場合は個人戦にフォールバックする（チーム無しの団体戦を作らせない）
         const teams = (msg.mode === 'team') ? sanitizeTeams(msg.teams) : null;
@@ -275,6 +357,11 @@ wss.on('connection', (ws) => {
         }
         const room = {
           hostWs: ws,
+          name: sanitizeRoomName(msg.roomName) || `${msg.name}のルーム`,
+          // ルーム一覧に出すか。指定がない（v1.1.5 までのページを開いたままの）場合は、
+          // 本人が知らないうちに公開しないよう、一覧に出さない
+          isPublic: msg.isPublic === true,
+          kickedKeys: new Set(),           // ホストが退出させた人の clientKey（入り直しを断る）
           // 課題文・採点方式・プレイ時間はロビーでホストが決める（UPDATE_ROOM_SETTINGS）。
           // 部屋を再戦で使い回せるようにするため、部屋の作成と設定を分離している。
           text: '',
@@ -304,13 +391,13 @@ wss.on('connection', (ws) => {
         const hostId = genPlayerId();
         // inLobby: ロビーにいるか（falseならリザルト画面を見ている＝次のゲームの対象外）
         // playingRound: 参加したラウンド番号（未参加はnull）
-        room.players.set(ws, { id: hostId, name: msg.name, imeRule, teamId: null, ready: false,
+        room.players.set(ws, { id: hostId, clientKey: sanitizeClientKey(msg.clientKey), name: msg.name, imeRule, imeMethod, teamId: null, ready: false,
                                result: null, connected: true, inLobby: true, playingRound: null });
         rooms.set(roomId, room);
         currentRoomId = roomId;
         ws.send(JSON.stringify({ type: 'ROOM_CREATED', roomId, playerId: hostId }));
         broadcast(room, roomState(room, roomId));
-        console.log(`Room created: ${roomId} by ${msg.name} (IME ${imeRule}, mode ${mode}${teams ? ` [${teams.join(', ')}]` : ''})`);
+        console.log(`Room created: ${roomId} by ${msg.name} (IME ${imeMethod}/${imeRule}, mode ${mode}${teams ? ` [${teams.join(', ')}]` : ''})`);
         break;
       }
 
@@ -337,6 +424,7 @@ wss.on('connection', (ws) => {
 
       // ── ルーム参加 ───────────────────────────────────────────
       case 'JOIN_ROOM': {
+        if (isInRoom()) return;
         const room = rooms.get(msg.roomId);
         if (!room) {
           ws.send(JSON.stringify({ type: 'ERROR', message: 'ルームが見つかりません' }));
@@ -344,21 +432,23 @@ wss.on('connection', (ws) => {
         }
         // ゲーム進行中のみ入室を断る。結果表示中（finished）は次のゲーム待ちなので入室できる。
         if (room.gameState === 'playing') {
-          ws.send(JSON.stringify({ type: 'ERROR', message: 'ゲームはすでに開始しています' }));
+          ws.send(JSON.stringify({ type: 'ERROR', message: 'このルームは対戦中です。対戦が終わると入室できます' }));
           return;
         }
-        let imeRule = 'normal';
-        if (msg.imeRule != null) {
-          if (['normal','mainichi','warpro','kanjichoku'].includes(msg.imeRule)) imeRule = msg.imeRule;
-          else console.warn(`[JOIN_ROOM] Invalid imeRule '${msg.imeRule}' from ${msg.name}, falling back to 'normal'`);
+        const clientKey = sanitizeClientKey(msg.clientKey);
+        if (clientKey && room.kickedKeys.has(clientKey)) {
+          ws.send(JSON.stringify({ type: 'ERROR', message: 'ホストが退出させたため、このルームには入室できません' }));
+          return;
         }
+        roomWatchers.delete(ws);
+        const { imeRule, imeMethod } = sanitizeIme(msg);
         const guestId = genPlayerId();
-        room.players.set(ws, { id: guestId, name: msg.name, imeRule, teamId: null, ready: false,
+        room.players.set(ws, { id: guestId, clientKey, name: msg.name, imeRule, imeMethod, teamId: null, ready: false,
                                result: null, connected: true, inLobby: true, playingRound: null });
         currentRoomId = msg.roomId;
         ws.send(JSON.stringify({ type: 'JOIN_OK', roomId: msg.roomId, textName: room.textName, playerId: guestId }));
         broadcast(room, roomState(room, msg.roomId));
-        console.log(`${msg.name} joined room ${msg.roomId} (IME ${imeRule})`);
+        console.log(`${msg.name} joined room ${msg.roomId} (IME ${imeMethod}/${imeRule})`);
         break;
       }
 
@@ -370,6 +460,30 @@ wss.on('connection', (ws) => {
         if (!player) return;
         player.ready = msg.ready;
         broadcast(room, roomState(room, currentRoomId));
+        break;
+      }
+
+      // ── 参加者を退出させる（ホストのみ） ─────────────────────
+      case 'KICK_PLAYER': {
+        const room = rooms.get(currentRoomId);
+        if (!room || ws !== room.hostWs) return;
+        const entry = [...room.players.entries()].find(([, p]) => p.id === msg.playerId);
+        if (!entry) return;
+        const [targetWs, target] = entry;
+        if (targetWs === ws || target.connected === false) return;
+        // 入力の途中で打ち切らないよう、対戦中の人は対象外（終わってから退出させる）
+        if (room.gameState === 'playing' && target.playingRound === room.round) return;
+        if (target.clientKey) room.kickedKeys.add(target.clientKey);
+        // 直前のラウンドに出ていた人は、ほかの人の順位表から行が消えないよう記録だけ残す
+        if (target.playingRound !== null && target.playingRound === room.round) {
+          room.departed.push({ ...target, connected: false });
+        }
+        room.players.delete(targetWs);
+        targetWs.forgetRoom();
+        if (targetWs.readyState === WebSocket.OPEN) targetWs.send(JSON.stringify({ type: 'KICKED' }));
+        broadcast(room, roomState(room, currentRoomId));
+        broadcast(room, resultsUpdate(room));
+        console.log(`${target.name} was removed from room ${currentRoomId} by host`);
         break;
       }
 
@@ -558,6 +672,7 @@ wss.on('connection', (ws) => {
 
   // ── 切断処理 ─────────────────────────────────────────────────
   ws.on('close', () => {
+    roomWatchers.delete(ws);
     if (!currentRoomId) return;
     const room = rooms.get(currentRoomId);
     if (!room) return;
@@ -593,6 +708,7 @@ wss.on('connection', (ws) => {
     if (!anyConnected) {
       clearTimeout(room.timerInterval);
       rooms.delete(currentRoomId);
+      scheduleRoomList();
       console.log(`Room ${currentRoomId} deleted (all players disconnected)`);
       return;
     }
